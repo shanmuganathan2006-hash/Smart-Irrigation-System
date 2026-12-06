@@ -1,0 +1,104 @@
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+int moisturePin = A0;
+int rainPin = A1;
+int irPin = 3;
+int switchPin = 4;
+
+int relay = 9;
+int motorLED = 12;
+int buzzer = 5;
+int irLED = 8;
+int moistureOKLED = 2;
+
+unsigned long irStartTime = 0;
+bool irTriggered = false;
+const unsigned long irDuration = 2000;
+
+void setup() {
+
+  pinMode(relay, OUTPUT);
+  digitalWrite(relay, HIGH);
+
+  pinMode(motorLED, OUTPUT);
+  digitalWrite(motorLED, LOW);
+
+  pinMode(moistureOKLED, OUTPUT);
+  pinMode(switchPin, INPUT_PULLUP);
+  pinMode(irPin, INPUT);
+  pinMode(buzzer, OUTPUT);
+  pinMode(irLED, OUTPUT);
+
+  lcd.init();
+  lcd.backlight();
+
+  Serial.begin(9600);
+}
+
+void loop() {
+
+  int moistureValue = analogRead(moisturePin);
+  int rainValue = analogRead(rainPin);
+  int irState = digitalRead(irPin);
+  int switchState = digitalRead(switchPin);
+
+  int moisturePercent = map(moistureValue, 0, 1023, 100, 0);
+  bool pumpEnabled = (switchState == LOW);
+
+  bool motorRunning = false;
+
+  if (pumpEnabled && moisturePercent <= 35 && rainValue >= 500) {
+    digitalWrite(relay, LOW);
+    motorRunning = true;
+  } else {
+    digitalWrite(relay, HIGH);
+    motorRunning = false;
+  }
+
+  digitalWrite(motorLED, motorRunning ? HIGH : LOW);
+  digitalWrite(moistureOKLED, moisturePercent > 70 ? HIGH : LOW);
+
+  if (irState == LOW && !irTriggered) {
+    irTriggered = true;
+    irStartTime = millis();
+  }
+
+  if (irTriggered) {
+    digitalWrite(buzzer, HIGH);
+    digitalWrite(irLED, LOW);
+
+    if (millis() - irStartTime >= irDuration) {
+      irTriggered = false;
+      digitalWrite(buzzer, LOW);
+      digitalWrite(irLED, HIGH);
+    }
+  }
+
+  lcd.setCursor(0, 0);
+  lcd.print("Soil:");
+  lcd.print(moisturePercent);
+  lcd.print("% ");
+
+  if (moisturePercent > 70)
+    lcd.print("WET ");
+  else if (moisturePercent <= 35)
+    lcd.print("DRY ");
+  else
+    lcd.print("OK ");
+
+  lcd.setCursor(0, 1);
+  lcd.print("R:");
+  lcd.print(rainValue < 500 ? "YES " : "NO ");
+  lcd.print("M:");
+  lcd.print(motorRunning ? "ON " : "OFF");
+
+  Serial.print("Soil%: ");
+  Serial.print(moisturePercent);
+  Serial.print(" | Rain: ");
+  Serial.print(rainValue);
+  Serial.print(" | Motor: ");
+  Serial.println(motorRunning ? "ON" : "OFF");
+}
